@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Editor y Convertidor de Bitmap para Arduino</title>
+    <style>
+        :root {
+            --primary-color: #007bff;
+            --light-gray: #f8f9fa;
+            --medium-gray: #e9ecef;
+            --dark-gray: #6c757d;
+            --text-color: #212529;
+            --background-color: #f4f7f9;
+            --container-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            --section-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 20px;
+            width: 100%;
+            max-width: 1100px;
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: var(--container-shadow);
+        }
+
+        .left-panel {
+            flex: 0 0 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .section {
+            border: 1px solid var(--medium-gray);
+            border-radius: 8px;
+            padding: 15px;
+            background: var(--light-gray);
+            box-shadow: var(--section-shadow);
+        }
+
+        .section-title {
+            font-weight: 600;
+            font-size: 1.1em;
+            margin-bottom: 15px;
+            color: var(--primary-color);
+            border-bottom: 2px solid var(--medium-gray);
+            padding-bottom: 8px;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            background-color: var(--medium-gray);
+            color: var(--text-color);
+            cursor: pointer;
+            border-radius: 5px;
+            font-weight: 500;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+        }
+
+        button.primary {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        button:hover:not(:disabled) {
+            background-color: #d3d9df;
+            transform: translateY(-1px);
+        }
+
+        button.primary:hover:not(:disabled) {
+            background-color: #0056b3;
+        }
+
+        button:disabled {
+            background: #e9ecef;
+            color: #adb5bd;
+            cursor: not-allowed;
+        }
+
+        .slider-container {
+            margin: 10px 0;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            margin: 5px 0;
+            cursor: pointer;
+        }
+
+        .checkbox-container {
+            margin: 15px 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+        }
+
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .preview-container {
+            text-align: center;
+            margin-top: 10px;
+        }
+
+        .preview-canvas {
+            border: 2px solid var(--medium-gray);
+            cursor: move;
+            background: black;
+            border-radius: 5px;
+            width: 100%;
+            height: auto;
+        }
+
+        .code-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .code-buttons button {
+            flex: 1;
+        }
+
+        .output-area {
+            flex: 1;
+            min-height: 400px;
+            width: 100%;
+            font-family: 'SF Mono', 'Courier New', monospace;
+            font-size: 13px;
+            border: 1px solid var(--medium-gray);
+            border-radius: 5px;
+            padding: 10px;
+            background: #f8f9fa;
+            resize: vertical;
+            overflow: auto;
+            box-sizing: border-box;
+        }
+
+        .value-display {
+            font-weight: 600;
+            color: #333;
+        }
+
+        /* Media Query para responsividad */
+        @media (max-width: 900px) {
+            .main-container {
+                flex-direction: column;
+            }
+
+            .left-panel,
+            .right-panel {
+                flex: 1;
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="main-container">
+        <div class="left-panel">
+            <!-- Sección 1: Carga y Encuadre -->
+            <div class="section">
+                <div class="section-title">1. Carga y Encuadre</div>
+                <input type="file" id="imageInput" accept="image/*" style="display: none;">
+                <button onclick="document.getElementById('imageInput').click()"
+                    style="width: 100%; margin-bottom: 10px;">Cargar Imagen</button>
+                <button id="fitButton" onclick="fitImageToView()" disabled>Ajustar a la Vista</button>
+
+                <div class="slider-container">
+                    <label class="slider-label">Zoom: <span id="zoomValue" class="value-display">1.0</span></label>
+                    <input type="range" id="zoomSlider" min="0.1" max="5.0" step="0.05" value="1.0" disabled>
+                </div>
+            </div>
+
+            <!-- Sección 2: Ajustes de Imagen -->
+            <div class="section">
+                <div class="section-title">2. Ajustes de Imagen</div>
+                <div class="slider-container">
+                    <label class="slider-label">Umbral Blanco/Negro: <span id="thresholdValue"
+                            class="value-display">128</span></label>
+                    <input type="range" id="thresholdSlider" min="0" max="255" value="128" disabled>
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="invertCheckbox" disabled>
+                    <label for="invertCheckbox">Invertir Colores</label>
+                </div>
+
+                <div class="checkbox-container">
+                    <input type="checkbox" id="blueModeCheckbox" checked disabled>
+                    <label for="blueModeCheckbox">Simular Pantalla Azul</label>
+                </div>
+            </div>
+
+            <!-- Vista Previa -->
+            <div class="preview-container">
+                <div style="margin-bottom: 5px; font-weight: 500;">Vista Previa</div>
+                <small style="color: var(--dark-gray);">(Arrastra para mover, usa la rueda del ratón para hacer
+                    zoom)</small>
+                <canvas id="previewCanvas" class="preview-canvas" width="128" height="64"></canvas>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <!-- Sección 3: Generar Código -->
+            <div class="section">
+                <div class="section-title">3. Generar Código</div>
+                <div class="code-buttons">
+                    <button id="generateButton" onclick="generateCode()" class="primary" disabled>Generar
+                        Código</button>
+                    <button id="copyButton" onclick="copyToClipboard()" disabled>Copiar al Portapapeles</button>
+                </div>
+            </div>
+
+            <!-- Área de salida -->
+            <textarea id="outputArea" class="output-area" readonly
+                placeholder="El código del bitmap aparecerá aquí..."></textarea>
+        </div>
+    </div>
+
+    <script>
+        // Variables globales
+        let sourceImage = null;
+        let finalMonochromeImageData = null;
+        let panOffset = [0, 0];
+        let lastMousePos = [0, 0];
+        let isDragging = false;
+
+        const canvasWidth = 128;
+        const canvasHeight = 64;
+
+        // Referencias a elementos DOM
+        const imageInput = document.getElementById('imageInput');
+        const fitButton = document.getElementById('fitButton');
+        const zoomSlider = document.getElementById('zoomSlider');
+        const zoomValue = document.getElementById('zoomValue');
+        const thresholdSlider = document.getElementById('thresholdSlider');
+        const thresholdValue = document.getElementById('thresholdValue');
+        const invertCheckbox = document.getElementById('invertCheckbox');
+        const blueModeCheckbox = document.getElementById('blueModeCheckbox');
+        const previewCanvas = document.getElementById('previewCanvas');
+        const generateButton = document.getElementById('generateButton');
+        const copyButton = document.getElementById('copyButton');
+        const outputArea = document.getElementById('outputArea');
+
+        const ctx = previewCanvas.getContext('2d');
+
+        // --- Event Listeners ---
+        imageInput.addEventListener('change', loadImage);
+        zoomSlider.addEventListener('input', onSettingsChange);
+        thresholdSlider.addEventListener('input', onSettingsChange);
+        invertCheckbox.addEventListener('change', onSettingsChange);
+        blueModeCheckbox.addEventListener('change', onSettingsChange);
+
+        previewCanvas.addEventListener('mousedown', startPan);
+        previewCanvas.addEventListener('mousemove', doPan);
+        previewCanvas.addEventListener('mouseup', endPan);
+        previewCanvas.addEventListener('mouseleave', endPan);
+        previewCanvas.addEventListener('wheel', handleZoomScroll, { passive: false });
+
+        zoomSlider.addEventListener('input', () => zoomValue.textContent = parseFloat(zoomSlider.value).toFixed(2));
+        thresholdSlider.addEventListener('input', () => thresholdValue.textContent = thresholdSlider.value);
+
+        function loadImage(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                const img = new Image();
+                img.onload = function () {
+                    sourceImage = img;
+                    fitImageToView();
+                    updateWidgetStates();
+                    outputArea.value = '';
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function fitImageToView() {
+            if (!sourceImage) return;
+            const ratio = Math.min(canvasWidth / sourceImage.width, canvasHeight / sourceImage.height);
+            zoomSlider.value = ratio;
+            zoomValue.textContent = ratio.toFixed(2);
+            panOffset = [0, 0];
+            updatePreview();
+        }
+
+        function startPan(event) {
+            if (!sourceImage) return;
+            isDragging = true;
+            lastMousePos = [event.offsetX, event.offsetY];
+            previewCanvas.style.cursor = 'grabbing';
+        }
+
+        function doPan(event) {
+            if (!sourceImage || !isDragging) return;
+            const dx = event.offsetX - lastMousePos[0];
+            const dy = event.offsetY - lastMousePos[1];
+            panOffset[0] += dx;
+            panOffset[1] += dy;
+            lastMousePos = [event.offsetX, event.offsetY];
+            updatePreview();
+        }
+
+        function endPan() {
+            isDragging = false;
+            previewCanvas.style.cursor = 'move';
+        }
+
+        function handleZoomScroll(event) {
+            if (!sourceImage) return;
+            event.preventDefault();
+            const zoomStep = 0.1;
+            let currentZoom = parseFloat(zoomSlider.value);
+            currentZoom += event.deltaY < 0 ? zoomStep : -zoomStep;
+            const minZoom = parseFloat(zoomSlider.min);
+            const maxZoom = parseFloat(zoomSlider.max);
+            currentZoom = Math.max(minZoom, Math.min(maxZoom, currentZoom));
+            zoomSlider.value = currentZoom;
+            zoomValue.textContent = currentZoom.toFixed(2);
+            updatePreview();
+        }
+
+        function onSettingsChange() {
+            if (sourceImage) {
+                updatePreview();
+            }
+        }
+
+        // *** LÓGICA DE PROCESAMIENTO RESTAURADA A LA VERSIÓN ORIGINAL ***
+        function updatePreview() {
+            if (!sourceImage) return;
+
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+
+            if (blueModeCheckbox.checked) {
+                ctx.fillStyle = 'black';
+                previewCanvas.style.backgroundColor = 'black';
+            } else {
+                ctx.fillStyle = 'darkgray';
+                previewCanvas.style.backgroundColor = 'darkgray';
+            }
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+            const zoom = parseFloat(zoomSlider.value);
+            const zoomedW = sourceImage.width * zoom;
+            const zoomedH = sourceImage.height * zoom;
+
+            if (zoomedW < 1 || zoomedH < 1) return;
+
+            const pasteX = (canvasWidth - zoomedW) / 2 + panOffset[0];
+            const pasteY = (canvasHeight - zoomedH) / 2 + panOffset[1];
+
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvasWidth;
+            tempCanvas.height = canvasHeight;
+
+            tempCtx.drawImage(sourceImage, pasteX, pasteY, zoomedW, zoomedH);
+
+            const imageData = tempCtx.getImageData(0, 0, canvasWidth, canvasHeight);
+            const data = imageData.data;
+            const threshold = parseInt(thresholdSlider.value);
+            const invert = invertCheckbox.checked;
+            const blueMode = blueModeCheckbox.checked;
+
+            finalMonochromeImageData = new Uint8Array(canvasWidth * canvasHeight / 8).fill(0);
+
+            for (let i = 0; i < data.length; i += 4) {
+                const pixelIndex = i / 4;
+                const x = pixelIndex % canvasWidth;
+                const y = Math.floor(pixelIndex / canvasWidth);
+
+                const gray = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+
+                let isWhite = gray > threshold;
+                if (invert) isWhite = !isWhite;
+
+                if (blueMode) {
+                    if (isWhite) {
+                        data[i] = 0; data[i + 1] = 161; data[i + 2] = 255;
+                    } else {
+                        data[i] = 0; data[i + 1] = 0; data[i + 2] = 0;
+                    }
+                } else {
+                    const value = isWhite ? 255 : 0;
+                    data[i] = value; data[i + 1] = value; data[i + 2] = value;
+                }
+
+                const byteIndex = Math.floor((y * canvasWidth + x) / 8);
+                const bitIndex = (y * canvasWidth + x) % 8;
+
+                if (isWhite) {
+                    finalMonochromeImageData[byteIndex] |= (1 << (7 - bitIndex));
+                }
+            }
+
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function generateCode() {
+            if (!finalMonochromeImageData) {
+                alert("Error: Primero carga y ajusta una imagen.");
+                return;
+            }
+
+            const codeArray = Array.from(finalMonochromeImageData).map(byte => `0x${byte.toString(16).padStart(2, '0')}`);
+            const codeStr = codeArray.join(', ');
+
+            outputArea.value = codeStr;
+        }
+
+        function copyToClipboard() {
+            const code = outputArea.value.trim();
+            if (!code) {
+                alert("Vacío: No hay código que copiar. Genéralo primero.");
+                return;
+            }
+
+            navigator.clipboard.writeText(code).then(() => {
+                alert("¡Código copiado al portapapeles!");
+            }).catch(() => {
+                try {
+                    outputArea.select();
+                    document.execCommand('copy');
+                    alert("¡Código copiado al portapapeles! (método alternativo)");
+                } catch (err) {
+                    alert("No se pudo copiar el código.");
+                }
+            });
+        }
+
+        function updateWidgetStates() {
+            const enabled = sourceImage !== null;
+            const controls = [fitButton, zoomSlider, thresholdSlider, invertCheckbox, blueModeCheckbox, generateButton, copyButton];
+            controls.forEach(control => control.disabled = !enabled);
+        }
+
+        // Inicializar
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    </script>
+</body>
+
+</html>
